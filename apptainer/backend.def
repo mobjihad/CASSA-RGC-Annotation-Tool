@@ -1,0 +1,20 @@
+
+Bootstrap: docker
+From: node:20-bookworm-slim
+
+%files
+    ../backend /opt/backend
+    ../frontend/dist /opt/frontend-dist
+
+%post
+    apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tini && rm -rf /var/lib/apt/lists/*
+    cd /opt/backend && npm install && npm run build && npm prune --omit=dev
+    npm install -g pm2
+
+%environment
+    export NODE_ENV=production
+
+%startscript
+    # Change to the correct directory before running PM2
+    cd /opt/backend
+    exec tini -- pm2-runtime ecosystem.config.js

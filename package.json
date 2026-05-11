@@ -1,0 +1,17 @@
+{
+  "name": "cassa-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev": "concurrently -n be,fe -c blue,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm --workspace backend run dev",
+    "dev:frontend": "npm --workspace frontend run dev",
+    "build": "npm --workspace backend run build && npm --workspace frontend run build",
+    "test": "npm --workspace backend test",
+    "lint": "npm --workspaces --if-present run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

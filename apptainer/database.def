@@ -1,0 +1,10 @@
+Bootstrap: docker
+From: mongo:7
+
+%startscript
+    # This runs when you use 'apptainer instance start'
+    exec mongod --bind_ip_all --dbpath /data/db
+
+%runscript
+    # This runs when you use 'apptainer run'
+    exec mongod --bind_ip_all --dbpath /data/db
