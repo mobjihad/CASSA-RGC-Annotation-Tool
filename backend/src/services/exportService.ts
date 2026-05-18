@@ -4,6 +4,8 @@ import { stringify } from 'csv-stringify/sync';
 import { Catalog } from '../models/Catalog';
 import { AstronomyObject } from '../models/AstronomyObject';
 import { ObjectType } from '../models/ObjectType';
+import { Annotation } from '../models/Annotation';
+import { User } from '../models/User';
 
 interface BuiltCsv { filename: string; csv: string; rows: number; }
 
@@ -27,6 +29,23 @@ export async function buildCatalogCsv(catalogId: string, finalTypeName?: string)
   const objects = await AstronomyObject.find({ catalogId: catalog._id, status: 'Done' })
     .sort({ createdAt: 1 });
 
+  // Fetch every researcher annotation for this catalogue in one query, group by object.
+  const annotations = await Annotation.find({
+    catalogId: catalog._id,
+    authorRole: 'Researcher'
+  }).sort({ createdAt: 1 }).lean();
+
+  const userIds = [...new Set(annotations.map((a) => String(a.authorId)))];
+  const users = await User.find({ _id: { $in: userIds } }, 'username').lean();
+  const usernameById = new Map(users.map((u) => [String(u._id), u.username]));
+
+  const annsByObj = new Map<string, typeof annotations>();
+  for (const a of annotations) {
+    const arr = annsByObj.get(a.objectDocId) ?? [];
+    arr.push(a);
+    annsByObj.set(a.objectDocId, arr);
+  }
+
   const rows: Record<string, unknown>[] = [];
   for (const o of objects) {
     if (!o.finalTypeId) continue;
@@ -35,6 +54,22 @@ export async function buildCatalogCsv(catalogId: string, finalTypeName?: string)
     const core = o.finalCoordinates?.core ?? null;
     const tail1 = o.finalCoordinates?.tail1 ?? null;
     const tail2 = o.finalCoordinates?.tail2 ?? null;
+
+    const objAnns = annsByObj.get(String(o._id)) ?? [];
+    const annotationsJson = JSON.stringify(objAnns.map((a) => ({
+      researcher: usernameById.get(String(a.authorId)) ?? '?',
+      type: typeNameById.get(String(a.proposedTypeId)) ?? '?',
+      core: a.coordinates?.core ? [a.coordinates.core.x, a.coordinates.core.y] : null,
+      tail1: a.coordinates?.tail1 ? [a.coordinates.tail1.x, a.coordinates.tail1.y] : null,
+      tail2: a.coordinates?.tail2 ? [a.coordinates.tail2.x, a.coordinates.tail2.y] : null,
+      angle: a.openingAngle,
+      at: a.createdAt.toISOString()
+    })));
+
+    const voteBreakdown = (o.aggregate?.voteBreakdown ?? [])
+      .map((v) => `${typeNameById.get(String(v.typeId)) ?? '?'}:${v.count}`)
+      .join('|');
+
     rows.push({
       ...(o.csvData as Record<string, unknown>),
       final_type: finalName,
@@ -46,7 +81,12 @@ export async function buildCatalogCsv(catalogId: string, finalTypeName?: string)
       tail2_y: tail2?.y ?? '',
       opening_angle_deg: o.finalOpeningAngle ?? '',
       supervisor_comment: o.supervisorComment ?? '',
-      supervisor_used_average: o.supervisorUsedAverage ? '1' : '0'
+      supervisor_used_average: o.supervisorUsedAverage ? '1' : '0',
+      researcher_count: o.aggregate?.contributorCount ?? objAnns.length,
+      vote_breakdown: voteBreakdown,
+      is_tie: o.aggregate?.isTie ? '1' : '0',
+      tail_count_mismatch: o.aggregate?.tailCountMismatch ? '1' : '0',
+      annotations_json: annotationsJson
     });
   }
 

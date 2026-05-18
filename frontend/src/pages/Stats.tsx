@@ -34,6 +34,8 @@ interface PerCard {
   done: number;
   ties: number;
   mismatches: number;
+  researcherCount: number;
+  rosterSize: number;
   finalDistribution: TypeBucket[];
 }
 
@@ -152,7 +154,7 @@ export function Stats() {
           <div className="card-head"><h3>Per card</h3></div>
           <table className="atlas">
             <thead><tr>
-              <th>Card</th><th>Round</th><th style={{ textAlign: 'right' }}>Done / Total</th><th style={{ textAlign: 'right' }}>Ties</th><th style={{ textAlign: 'right' }}>Mismatch</th><th>Final distribution</th>
+              <th>Card</th><th>Round</th><th style={{ textAlign: 'right' }}>Researchers</th><th style={{ textAlign: 'right' }}>Done / Total</th><th style={{ textAlign: 'right' }}>Ties</th><th style={{ textAlign: 'right' }}>Mismatch</th><th>Final distribution</th>
             </tr></thead>
             <tbody>
               {perCard.map((c) => (
@@ -162,6 +164,9 @@ export function Stats() {
                     {c.kind === 'confused' && <span className="chip chip-warn" style={{ marginLeft: 6 }}>CONFUSED</span>}
                   </td>
                   <td className="mono tabular">R{c.roundNumber}</td>
+                  <td className="mono tabular" style={{ textAlign: 'right' }} title={`${c.researcherCount} of ${c.rosterSize} assigned reviewer${c.rosterSize === 1 ? '' : 's'} have contributed`}>
+                    {c.researcherCount}{c.rosterSize > 0 && c.rosterSize !== c.researcherCount ? <span className="muted"> / {c.rosterSize}</span> : null}
+                  </td>
                   <td className="mono tabular" style={{ textAlign: 'right' }}>{c.done} / {c.total}</td>
                   <td className="mono tabular" style={{ textAlign: 'right' }}>{c.ties}</td>
                   <td className="mono tabular" style={{ textAlign: 'right' }}>{c.mismatches}</td>

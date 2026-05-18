@@ -37,6 +37,14 @@ export async function perCard(_req: AuthedRequest, res: Response): Promise<void>
   const types = await ObjectType.find().lean();
   const typeById = new Map(types.map((t) => [String(t._id), t]));
 
+  // Distinct contributing researchers per catalogue, computed in a single aggregation.
+  const contributorAgg = await Annotation.aggregate<{ _id: Types.ObjectId; count: number }>([
+    { $match: { authorRole: 'Researcher' } },
+    { $group: { _id: { catalogId: '$catalogId', authorId: '$authorId' } } },
+    { $group: { _id: '$_id.catalogId', count: { $sum: 1 } } }
+  ]);
+  const contributorsByCatalog = new Map(contributorAgg.map((r) => [String(r._id), r.count]));
+
   const data = await Promise.all(
     catalogs.map(async (c) => {
       const total = await AstronomyObject.countDocuments({ catalogId: c._id });
@@ -59,6 +67,8 @@ export async function perCard(_req: AuthedRequest, res: Response): Promise<void>
         done,
         ties,
         mismatches,
+        researcherCount: contributorsByCatalog.get(String(c._id)) ?? 0,
+        rosterSize: Array.isArray(c.reviewerIds) ? c.reviewerIds.length : 0,
         finalDistribution: finalDist
           .map((r) => {
             const t = typeById.get(String(r._id));
