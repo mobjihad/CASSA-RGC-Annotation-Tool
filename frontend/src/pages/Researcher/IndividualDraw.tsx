@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { DrawCanvas } from '../../components/DrawCanvas';
-import { useDraw, openingAngleDeg } from '../../hooks/useDraw';
+import { useDraw, openingAngleDeg, DotKind } from '../../hooks/useDraw';
+
+const RESEARCHER_PALETTE = { core: '#ffffff', tail1: '#ef4444', tail2: '#22c55e' };
+const KEY_TO_DOT: Record<string, DotKind> = { w: 'core', q: 'tail1', e: 'tail2' };
 import { useToast } from '../../context/ToastContext';
 import { useBatch } from '../../context/BatchContext';
 
@@ -17,6 +20,7 @@ export function IndividualDraw() {
   const items = state.items;
   const [idx, setIdx] = useState(0);
   const [types, setTypes] = useState<Type[]>([]);
+  const [activeDot, setActiveDot] = useState<DotKind>('core');
   const draw = useDraw();
   const fsRef = useRef<HTMLDivElement>(null);
   const [isFs, setIsFs] = useState(false);
@@ -40,6 +44,7 @@ export function IndividualDraw() {
     const c = items[idx]?.coordinates;
     if (c) draw.reset({ core: c.core, tail1: c.tail1, tail2: c.tail2 });
     else draw.reset({});
+    setActiveDot('core');
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [idx]);
 
@@ -69,6 +74,12 @@ export function IndividualDraw() {
       if (/^[1-9]$/.test(e.key)) {
         const type = typeByKey.get(Number(e.key));
         if (type) { e.preventDefault(); updateCurrentType(type._id); }
+        return;
+      }
+      const dot = KEY_TO_DOT[e.key.toLowerCase()];
+      if (dot && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setActiveDot(dot);
       }
     };
     window.addEventListener('keydown', handler);
@@ -87,6 +98,14 @@ export function IndividualDraw() {
   const current = items[idx];
   const angle = openingAngleDeg(draw.state);
   const hasDot = !!(draw.state.core || draw.state.tail1 || draw.state.tail2);
+
+  const annotatedCount = items.reduce((acc, it, i) => {
+    const done = i === idx
+      ? !!(current.selectedTypeId && draw.state.core)
+      : !!(it.selectedTypeId && it.coordinates?.core);
+    return acc + (done ? 1 : 0);
+  }, 0);
+  const annotatedPct = items.length > 0 ? Math.round((annotatedCount / items.length) * 100) : 0;
 
   const persistAndAdvance = async (delta: number) => {
     if (delta > 0) {
@@ -141,7 +160,7 @@ export function IndividualDraw() {
           <div className="eyebrow">Stage 2 · Annotation</div>
           <h1 style={{ marginTop: '0.3rem' }}>Mark the core{angle != null ? ' and opening axis' : ''}</h1>
           <p className="muted" style={{ margin: '0.3rem 0 0', fontSize: '0.8rem' }}>
-            <span className="mono">F11</span> fullscreen · <span className="mono">1–9</span> set type · scroll to zoom
+            <span className="mono">F11</span> fullscreen · <span className="mono">1–9</span> set type · <span className="mono">W</span> core / <span className="mono">Q</span> tail&nbsp;1 / <span className="mono">E</span> tail&nbsp;2 · <span className="mono">Space</span> invert · scroll to zoom
           </p>
         </div>
         <div className="row" style={{ gap: '1.5rem', alignItems: 'flex-end' }}>
@@ -156,6 +175,14 @@ export function IndividualDraw() {
           <button className="ghost" onClick={toggleFs}>{isFs ? 'Exit fullscreen' : 'Fullscreen (F11)'}</button>
         </div>
       </header>
+
+      <div style={{ margin: '1rem 0 0' }}>
+        <div className="progress"><span style={{ width: `${annotatedPct}%` }} /></div>
+        <div className="row" style={{ justifyContent: 'space-between', marginTop: '0.35rem' }}>
+          <span className="mono tabular muted" style={{ fontSize: '0.8rem' }}>{annotatedCount} / {items.length} annotated</span>
+          <span className="mono tabular" style={{ fontSize: '0.8rem' }}>{annotatedPct}%</span>
+        </div>
+      </div>
 
       <hr className="rule-double" />
 
@@ -196,6 +223,10 @@ export function IndividualDraw() {
           src={`/api/images/${encodeURIComponent(current.id)}`}
           state={draw.state}
           onPlace={(k, p) => draw.place(k, p)}
+          active={activeDot}
+          onActiveChange={setActiveDot}
+          palette={RESEARCHER_PALETTE}
+          showInvert
         />
         <aside className="card" style={{ position: 'sticky', top: '1rem' }}>
           <div className="eyebrow">Annotation</div>

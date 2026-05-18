@@ -8,7 +8,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   MONGO_URI: z.string().min(1),
   JWT_SECRET: z.string().min(16),
-  JWT_EXPIRES_IN: z.string().default('15m'),
+  JWT_EXPIRES_IN: z.string().default('60m'),
   IDLE_TIMEOUT_MIN: z.coerce.number().int().positive().default(15),
   SEED_ADMIN_USERNAME: z.string().default('mobjihad'),
   SEED_ADMIN_PASSWORD: z.string().default('@jihad123@'),

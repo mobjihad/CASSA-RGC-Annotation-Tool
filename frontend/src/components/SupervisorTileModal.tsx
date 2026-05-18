@@ -62,6 +62,7 @@ export function SupervisorTileModal({
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
+  const [invert, setInvert] = useState(false);
   const dragState = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -70,6 +71,7 @@ export function SupervisorTileModal({
 
   useEffect(() => {
     let cancelled = false;
+    setInvert(false);
     api.get(`/supervisor/object/${encodeURIComponent(objectDocId)}/details`).then((r) => {
       if (cancelled) return;
       setDetails(r.data);
@@ -98,6 +100,17 @@ export function SupervisorTileModal({
       if (/^[1-9]$/.test(e.key)) {
         const t = typeByKey.get(Number(e.key));
         if (t) { e.preventDefault(); setFinalTypeId(t._id); }
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setInvert((v) => !v);
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if ((k === 'q' || k === 'w' || k === 'e') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setActiveDot(k === 'w' ? 'core' : k === 'q' ? 'tail1' : 'tail2');
       }
     };
     window.addEventListener('keydown', handler, { capture: true });
@@ -232,7 +245,7 @@ export function SupervisorTileModal({
                 className="supervisor-modal-stage-inner"
                 style={{ transform: `translate(${tx}px, ${ty}px) scale(${scale})`, transformOrigin: '0 0', cursor: scale > 1 ? 'grab' : 'crosshair' }}
               >
-                <img src={`/api/images/${encodeURIComponent(details.id)}`} alt={details.objectId} draggable={false} />
+                <img src={`/api/images/${encodeURIComponent(details.id)}`} alt={details.objectId} draggable={false} style={invert ? { filter: 'invert(1)' } : undefined} />
                 <svg className="supervisor-modal-overlay">
                   {showAvg && <AnnotationOverlay coords={aggCoords} color="#f4ede0" />}
                   {details.researchers.filter((r) => visible.has(r.authorId) && r.coordinates).map((r) => (
@@ -300,9 +313,14 @@ export function SupervisorTileModal({
             <hr className="rule" />
             <div className="eyebrow">Your annotation</div>
             <div className="row" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
-              {(['core', 'tail1', 'tail2'] as const).map((k) => (
-                <button key={k} className={'pill' + (activeDot === k ? ' active' : '')} onClick={() => setActiveDot(k)}>{k}</button>
-              ))}
+              {(['core', 'tail1', 'tail2'] as const).map((k) => {
+                const shortcut = k === 'core' ? 'W' : k === 'tail1' ? 'Q' : 'E';
+                return (
+                  <button key={k} className={'pill' + (activeDot === k ? ' active' : '')} onClick={() => setActiveDot(k)} title={`Shortcut: ${shortcut}`}>
+                    {k} <span className="mono" style={{ opacity: 0.6, marginLeft: 4 }}>{shortcut}</span>
+                  </button>
+                );
+              })}
               <span style={{ marginLeft: 'auto' }} className="angle-readout tabular">
                 {supAngle != null ? <>{supAngle.toFixed(1)}°</> : aggAngle != null ? <span className="muted">avg {aggAngle.toFixed(1)}°</span> : <span className="muted">—</span>}
               </span>
@@ -310,6 +328,13 @@ export function SupervisorTileModal({
             <div className="row" style={{ gap: '0.4rem', marginTop: '0.4rem', flexWrap: 'wrap' }}>
               <button onClick={undoDot} disabled={!history.length}>Undo</button>
               <button className="ghost" onClick={useAverage} disabled={!drewSomething}>Use averaged points</button>
+              <button
+                className={'pill' + (invert ? ' active' : '')}
+                onClick={() => setInvert((v) => !v)}
+                title="Invert image colours to inspect faint structure (Shortcut: Space)"
+              >
+                {invert ? 'Revert colours' : 'Invert colours'} <span className="mono" style={{ opacity: 0.6, marginLeft: 4 }}>Space</span>
+              </button>
             </div>
             <div className="muted" style={{ fontSize: '0.8rem', marginTop: '0.3rem' }}>
               {drewSomething ? 'Saving your dots' : 'Saving the group average'}

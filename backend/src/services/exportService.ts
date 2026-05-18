@@ -24,7 +24,8 @@ export async function buildCatalogCsv(catalogId: string, finalTypeName?: string)
   const types = await ObjectType.find();
   const typeNameById = new Map(types.map((t) => [String(t._id), t.name]));
 
-  const objects = await AstronomyObject.find({ catalogId: catalog._id, status: 'Done' });
+  const objects = await AstronomyObject.find({ catalogId: catalog._id, status: 'Done' })
+    .sort({ createdAt: 1 });
 
   const rows: Record<string, unknown>[] = [];
   for (const o of objects) {
@@ -52,7 +53,7 @@ export async function buildCatalogCsv(catalogId: string, finalTypeName?: string)
   const headers = rows.length ? Object.keys(rows[0]) : ['id', 'final_type'];
   const csv = stringify(rows, { header: true, columns: headers });
 
-  const stem = sanitize(`${catalog.name}_R${catalog.roundNumber}${finalTypeName ? '_' + finalTypeName : ''}`);
+  const stem = sanitize(`${catalog.name}_R${catalog.roundNumber}${finalTypeName ? '_' + finalTypeName : '_full'}`);
   return { filename: `${stem}_${timestamp()}.csv`, csv, rows: rows.length };
 }
 
@@ -116,29 +117,48 @@ export async function exportOverview(): Promise<Array<{
 
 interface BucketRowsArgs {
   catalogId: string;
-  finalTypeName: string;
+  finalTypeName?: string;
   page: number;
   pageSize: number;
   search: string;
 }
 
+export interface BucketRow {
+  id: string;
+  objectId: string;
+  csvData: Record<string, unknown>;
+  finalTypeId: string | null;
+  finalTypeName: string | null;
+  finalCoordinates: {
+    core: { x: number; y: number } | null;
+    tail1: { x: number; y: number } | null;
+    tail2: { x: number; y: number } | null;
+  } | null;
+  finalOpeningAngle: number | null;
+  supervisorComment: string | null;
+}
+
 export async function bucketRows({ catalogId, finalTypeName, page, pageSize, search }: BucketRowsArgs): Promise<{
   total: number;
-  rows: Array<{ id: string; objectId: string; csvData: Record<string, unknown>; finalOpeningAngle: number | null; supervisorComment: string | null }>;
+  rows: BucketRow[];
 }> {
   const types = await ObjectType.find();
   const typeIdByName = new Map(types.map((t) => [t.name, String(t._id)]));
-  const typeId = typeIdByName.get(finalTypeName);
-  if (!typeId) return { total: 0, rows: [] };
+  const typeNameById = new Map(types.map((t) => [String(t._id), t.name]));
 
-  const filter: Record<string, unknown> = { catalogId, status: 'Done', finalTypeId: typeId };
+  const filter: Record<string, unknown> = { catalogId, status: 'Done' };
+  if (finalTypeName) {
+    const typeId = typeIdByName.get(finalTypeName);
+    if (!typeId) return { total: 0, rows: [] };
+    filter.finalTypeId = typeId;
+  }
   if (search.trim()) {
     const safe = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filter.objectId = new RegExp(safe, 'i');
   }
   const total = await AstronomyObject.countDocuments(filter);
   const rows = await AstronomyObject.find(filter)
-    .sort({ objectId: 1 })
+    .sort({ createdAt: 1 })
     .skip(page * pageSize)
     .limit(pageSize)
     .lean();
@@ -148,6 +168,15 @@ export async function bucketRows({ catalogId, finalTypeName, page, pageSize, sea
       id: o._id,
       objectId: o.objectId,
       csvData: o.csvData as Record<string, unknown>,
+      finalTypeId: o.finalTypeId ? String(o.finalTypeId) : null,
+      finalTypeName: o.finalTypeId ? (typeNameById.get(String(o.finalTypeId)) ?? null) : null,
+      finalCoordinates: o.finalCoordinates
+        ? {
+            core: o.finalCoordinates.core ?? null,
+            tail1: o.finalCoordinates.tail1 ?? null,
+            tail2: o.finalCoordinates.tail2 ?? null
+          }
+        : null,
       finalOpeningAngle: o.finalOpeningAngle,
       supervisorComment: o.supervisorComment
     }))

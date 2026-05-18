@@ -19,27 +19,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const nav = useNavigate();
 
+  const rollToken = useCallback(async () => {
+    const { data } = await api.post('/auth/refresh');
+    if (data?.token) tokenStorage.set(data.token);
+  }, []);
+
   const refreshSession = useCallback(async () => {
     if (!tokenStorage.get()) { setLoading(false); return; }
     try {
       const cached = sessionStorage.getItem('cassa.user');
       if (cached) setUser(JSON.parse(cached));
-      await api.post('/auth/refresh');
+      await rollToken();
     } catch {
       tokenStorage.clear();
       setUser(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [rollToken]);
 
   useEffect(() => { void refreshSession(); }, [refreshSession]);
 
   useEffect(() => {
     if (!user) return;
-    const id = setInterval(() => { api.post('/auth/refresh').catch(() => {}); }, 5 * 60_000);
+    const id = setInterval(() => { void rollToken().catch(() => {}); }, 4 * 60_000);
     return () => clearInterval(id);
-  }, [user]);
+  }, [user, rollToken]);
 
   const login: AuthCtx['login'] = async (username, password, captchaToken, captchaAnswer) => {
     const { data } = await api.post('/auth/login', { username, password, captchaToken, captchaAnswer });
