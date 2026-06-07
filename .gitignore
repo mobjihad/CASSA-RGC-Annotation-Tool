@@ -3,6 +3,11 @@ dist/
 build/
 .env
 .env.local
+.env.production
+.env.*.local
+# deploy runtime artifacts (never commit)
+cassa-backups/
+actions-runner/
 *.log
 .DS_Store
 coverage/

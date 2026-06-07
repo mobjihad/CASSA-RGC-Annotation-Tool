@@ -34,7 +34,26 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { margin: 0; height: 100%; }
+html, body, #root, #fs-root { margin: 0; height: 100%; }
+
+/* Persistent fullscreen target: survives route changes so the researcher
+   stays fullscreen when navigating from grid → individual draw. */
+#fs-root:fullscreen { background: var(--paper); overflow: hidden; }
+#fs-root:fullscreen .navbar,
+#fs-root:fullscreen .app-footer,
+#fs-root:fullscreen .gb-aux { display: none; }
+#fs-root:fullscreen .app-layout { height: 100%; }
+#fs-root:fullscreen .app-main {
+  padding: 0.4rem clamp(0.8rem, 2vw, 1.4rem);
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The grid view's main container fills the remaining vertical space inside app-main */
+#fs-root:fullscreen .researcher-grid.fullscreen { flex: 1; min-height: 0; height: auto !important; }
+#fs-root:fullscreen .draw-fs-host.fullscreen { flex: 1; min-height: 0; }
 
 body {
   background-color: var(--paper);
@@ -248,6 +267,46 @@ input[type="color"] { width: 42px; height: 32px; padding: 2px; border: 1px solid
 .draw-viewport-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .draw-viewport.grab { cursor: grab; }
 .draw-viewport.crosshair { cursor: crosshair; }
+
+/* Friendly reminder banner on researcher draw page */
+.reminder-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  margin: 0 0 1rem;
+  border: 1px solid var(--danger);
+  background: #fde7e1;
+  color: var(--danger);
+  border-radius: 2px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.reminder-banner .reminder-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(166, 70, 40, 0.18);
+}
+.draw-fs-host.fullscreen .reminder-banner { margin: 0 0 0.5rem; padding: 0.4rem 0.7rem; font-size: 0.82rem; }
+
+/* Fullscreen draw page: keep canvas at its natural size, compact everything else */
+.draw-fs-host.fullscreen h1 { font-size: 1.05rem; margin: 0; }
+.draw-fs-host.fullscreen header.row { gap: 0.6rem; }
+.draw-fs-host.fullscreen .rule-double { margin: 0.35rem 0; }
+.draw-fs-host.fullscreen .draw-fs-help,
+.draw-fs-host.fullscreen .draw-fs-eyebrow { display: none; }
+.draw-fs-host.fullscreen .draw-fs-progress { margin: 0.2rem 0 !important; }
+.draw-fs-host.fullscreen .draw-fs-progress .progress { height: 4px; }
+.draw-fs-host.fullscreen .draw-fs-typecard { margin-bottom: 0.5rem !important; padding: 0.4rem 0.6rem; }
+.draw-fs-host.fullscreen .draw-fs-typecard .card-head { display: none; }
+.draw-fs-host.fullscreen aside.card { padding: 0.6rem 0.8rem; max-height: 100%; overflow: auto; }
+.draw-fs-host.fullscreen aside.card h3 { font-size: 0.95rem; margin: 0.15rem 0; }
+.draw-fs-host.fullscreen aside.card .angle-readout { font-size: 1.6rem !important; }
+.draw-fs-host.fullscreen aside.card .rule { margin: 0.5rem 0; }
 .draw-zoom-bar {
   display: flex;
   justify-content: space-between;

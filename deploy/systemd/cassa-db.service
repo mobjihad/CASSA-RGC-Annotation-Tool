@@ -1,0 +1,14 @@
+[Unit]
+Description=CASSA dashboard — MongoDB (Apptainer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/cassa
+# mongod runs in the foreground; data persists on the host via the bind mount
+ExecStart=/usr/bin/apptainer run --bind %h/cassa/data/db:/data/db %h/cassa/apptainer/database.sif
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

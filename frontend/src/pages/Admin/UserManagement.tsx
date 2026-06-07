@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { PromptDialog } from '../../components/common/PromptDialog';
 import { useToast } from '../../context/ToastContext';
 
 interface User { _id: string; username: string; role: 'Researcher' | 'Supervisor' | 'Admin'; isActive: boolean; colorHex: string; }
@@ -10,6 +11,7 @@ export function UserManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [form, setForm] = useState({ username: '', password: '', role: 'Researcher' as User['role'], colorHex: '#a64628' });
   const [confirmDel, setConfirmDel] = useState<User | null>(null);
+  const [resetUser, setResetUser] = useState<User | null>(null);
   const [revealed, setRevealed] = useState<{ id: string; hash: string } | null>(null);
 
   const load = async () => setUsers((await api.get('/admin/users')).data);
@@ -23,10 +25,10 @@ export function UserManagement() {
     notify('user created');
   };
   const reveal = async (u: User) => { const { data } = await api.get(`/admin/users/${u._id}/password`); setRevealed({ id: u._id, hash: data.passwordHash }); };
-  const reset = async (u: User) => {
-    const pw = prompt(`New password for ${u.username}:`);
-    if (!pw) return;
-    await api.put(`/admin/users/${u._id}/password`, { password: pw });
+  const doReset = async (pw: string) => {
+    if (!resetUser) return;
+    await api.put(`/admin/users/${resetUser._id}/password`, { password: pw });
+    setResetUser(null);
     notify('Password reset');
   };
   const del = async () => { if (!confirmDel) return; await api.delete(`/admin/users/${confirmDel._id}`); setConfirmDel(null); await load(); };
@@ -81,7 +83,7 @@ export function UserManagement() {
                 <td><span className="swatch" style={{ background: u.colorHex }} title={u.colorHex} /></td>
                 <td style={{ textAlign: 'right' }}>
                   <button onClick={() => reveal(u)}>View pw</button>{' '}
-                  <button onClick={() => reset(u)}>Reset pw</button>{' '}
+                  <button onClick={() => setResetUser(u)}>Reset pw</button>{' '}
                   <button className="danger" onClick={() => setConfirmDel(u)}>Delete</button>
                 </td>
               </tr>
@@ -110,6 +112,19 @@ export function UserManagement() {
       <ConfirmDialog open={!!confirmDel} title={`Delete ${confirmDel?.username ?? ''}?`} onConfirm={del} onCancel={() => setConfirmDel(null)} danger>
         Their account will be removed permanently. Existing annotations are preserved.
       </ConfirmDialog>
+
+      <PromptDialog
+        open={!!resetUser}
+        title={`Reset password · ${resetUser?.username ?? ''}`}
+        label="New password"
+        type="text"
+        placeholder="Enter a new password"
+        confirmLabel="Reset password"
+        onSubmit={doReset}
+        onCancel={() => setResetUser(null)}
+      >
+        Set a new password for <strong>{resetUser?.username}</strong>. They can change it after logging in.
+      </PromptDialog>
     </>
   );
 }

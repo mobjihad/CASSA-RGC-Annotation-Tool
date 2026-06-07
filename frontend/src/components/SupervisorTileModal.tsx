@@ -63,8 +63,38 @@ export function SupervisorTileModal({
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
   const [invert, setInvert] = useState(false);
-  const dragState = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
+  const dragState = useRef<
+    | { mode: 'pan'; x: number; y: number; tx: number; ty: number; moved: boolean }
+    | { mode: 'dot'; kind: 'core' | 'tail1' | 'tail2'; moved: boolean }
+    | null
+  >(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const DOT_HIT_RADIUS_PX = 14;
+  const dotAtClient = (clientX: number, clientY: number): 'core' | 'tail1' | 'tail2' | null => {
+    if (!stageRef.current) return null;
+    const rect = stageRef.current.getBoundingClientRect();
+    const probe = (p: OverlayPoint | null): number => {
+      if (!p) return Infinity;
+      const sx = rect.left + tx + p.x * rect.width * scale;
+      const sy = rect.top + ty + p.y * rect.height * scale;
+      return Math.hypot(clientX - sx, clientY - sy);
+    };
+    const candidates: { kind: 'core' | 'tail1' | 'tail2'; d: number }[] = [
+      { kind: 'core', d: probe(supDraw.core) },
+      { kind: 'tail1', d: probe(supDraw.tail1) },
+      { kind: 'tail2', d: probe(supDraw.tail2) }
+    ];
+    candidates.sort((a, b) => a.d - b.d);
+    return candidates[0].d <= DOT_HIT_RADIUS_PX ? candidates[0].kind : null;
+  };
+  const clientToNormalized = (clientX: number, clientY: number): OverlayPoint | null => {
+    if (!stageRef.current) return null;
+    const rect = stageRef.current.getBoundingClientRect();
+    const sx = (clientX - rect.left - tx) / (rect.width * scale);
+    const sy = (clientY - rect.top - ty) / (rect.height * scale);
+    if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return null;
+    return { x: sx, y: sy };
+  };
 
   const drewSomething = !!(supDraw.core || supDraw.tail1 || supDraw.tail2);
   const usedAverage = !drewSomething;
@@ -102,6 +132,11 @@ export function SupervisorTileModal({
         if (t) { e.preventDefault(); setFinalTypeId(t._id); }
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undoDot();
+        return;
+      }
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         setInvert((v) => !v);
@@ -134,22 +169,33 @@ export function SupervisorTileModal({
   };
 
   const placeAt = useCallback((clientX: number, clientY: number) => {
-    if (!stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    const sx = (clientX - rect.left - tx) / (rect.width * scale);
-    const sy = (clientY - rect.top - ty) / (rect.height * scale);
-    if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return;
+    const p = clientToNormalized(clientX, clientY);
+    if (!p) return;
     setHistory((h) => [...h, supDraw]);
-    setSupDraw((cur) => ({ ...cur, [activeDot]: { x: sx, y: sy } }));
+    setSupDraw((cur) => ({ ...cur, [activeDot]: p }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDot, supDraw, scale, tx, ty]);
 
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
-    dragState.current = { x: e.clientX, y: e.clientY, tx, ty, moved: false };
+    const hit = dotAtClient(e.clientX, e.clientY);
+    if (hit) {
+      setHistory((h) => [...h, supDraw]);
+      setActiveDot(hit);
+      dragState.current = { mode: 'dot', kind: hit, moved: false };
+    } else {
+      dragState.current = { mode: 'pan', x: e.clientX, y: e.clientY, tx, ty, moved: false };
+    }
   };
   const onMouseMove = (e: React.MouseEvent) => {
     const d = dragState.current;
     if (!d) return;
+    if (d.mode === 'dot') {
+      d.moved = true;
+      const p = clientToNormalized(e.clientX, e.clientY);
+      if (p) setSupDraw((cur) => ({ ...cur, [d.kind]: p }));
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) {
@@ -162,6 +208,7 @@ export function SupervisorTileModal({
     const d = dragState.current;
     dragState.current = null;
     if (!d || d.moved) return;
+    if (d.mode !== 'pan') return;
     placeAt(e.clientX, e.clientY);
   };
 
@@ -255,7 +302,7 @@ export function SupervisorTileModal({
                       color={r.colorHex}
                     />
                   ))}
-                  <AnnotationOverlay coords={supDraw} color={SUPERVISOR_COLOR} coreRadius={8} tailRadius={7} strokeWidth={2.4} />
+                  <AnnotationOverlay coords={supDraw} color={SUPERVISOR_COLOR} coreRadius={3.2} tailRadius={2.8} strokeWidth={1} />
                 </svg>
               </div>
             </div>

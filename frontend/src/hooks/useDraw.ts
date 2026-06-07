@@ -18,6 +18,14 @@ export function useDraw(initial: Partial<DrawState> = {}) {
     });
   }, []);
 
+  const placeQuiet = useCallback((kind: DotKind, p: Point) => {
+    setState((prev) => ({ ...prev, [kind]: p }));
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    setState((prev) => { setHistory((h) => [...h, prev]); return prev; });
+  }, []);
+
   const removeDot = useCallback((kind: DotKind) => {
     setState((prev) => { setHistory((h) => [...h, prev]); return { ...prev, [kind]: null }; });
   }, []);
@@ -35,7 +43,7 @@ export function useDraw(initial: Partial<DrawState> = {}) {
 
   const reset = useCallback((next: Partial<DrawState>) => { setState({ ...empty, ...next }); setHistory([]); }, []);
 
-  return { state, place, removeDot, undo, clear, reset };
+  return { state, place, placeQuiet, pushHistory, removeDot, undo, clear, reset };
 }
 
 export function openingAngleDeg(s: DrawState): number | null {

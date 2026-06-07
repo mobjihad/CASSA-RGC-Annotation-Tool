@@ -33,7 +33,7 @@ export function IndividualDraw() {
   }, []);
 
   const toggleFs = useCallback(() => {
-    const el = fsRef.current;
+    const el = document.getElementById('fs-root') ?? fsRef.current;
     if (!el) return;
     if (document.fullscreenElement) void document.exitFullscreen();
     else void el.requestFullscreen?.();
@@ -71,6 +71,11 @@ export function IndividualDraw() {
       if (e.key === 'F11') { e.preventDefault(); toggleFs(); return; }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        draw.undo();
+        return;
+      }
       if (/^[1-9]$/.test(e.key)) {
         const type = typeByKey.get(Number(e.key));
         if (type) { e.preventDefault(); updateCurrentType(type._id); }
@@ -84,7 +89,7 @@ export function IndividualDraw() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [typeByKey, updateCurrentType, toggleFs]);
+  }, [typeByKey, updateCurrentType, toggleFs, draw]);
 
   if (!catalogId || items.length === 0) {
     return (
@@ -98,6 +103,26 @@ export function IndividualDraw() {
   const current = items[idx];
   const angle = openingAngleDeg(draw.state);
   const hasDot = !!(draw.state.core || draw.state.tail1 || draw.state.tail2);
+  const selectedTypeName = useMemo(() => {
+    if (!current?.selectedTypeId) return null;
+    return types.find((t) => t._id === current.selectedTypeId)?.name ?? null;
+  }, [current?.selectedTypeId, types]);
+  const reminder: string | null = useMemo(() => {
+    if (angle == null || !selectedTypeName) return null;
+    const inNAT = angle <= 90;
+    const inWAT = angle >= 95 && angle <= 170;
+    const inStraight = angle > 170;
+    const isStraightType = selectedTypeName === 'sFR1' || selectedTypeName === 'sFR2';
+    if (inNAT && selectedTypeName !== 'NAT') return 'Friendly reminder: It might be NAT.';
+    if (inWAT && selectedTypeName !== 'WAT') return 'Friendly reminder: It might be WAT.';
+    if (inStraight && !isStraightType) return 'Friendly reminder: It might be sFR1 or sFR2.';
+    if (!inNAT && !inWAT && !inStraight) {
+      if (selectedTypeName === 'NAT') return `Friendly reminder: a ${angle.toFixed(1)}° opening is wider than typical NAT — double-check.`;
+      if (selectedTypeName === 'WAT') return `Friendly reminder: a ${angle.toFixed(1)}° opening sits outside the WAT range — double-check.`;
+      if (isStraightType) return `Friendly reminder: a ${angle.toFixed(1)}° opening is below the typical ${selectedTypeName} range — double-check.`;
+    }
+    return null;
+  }, [angle, selectedTypeName]);
 
   const annotatedCount = items.reduce((acc, it, i) => {
     const done = i === idx
@@ -139,7 +164,7 @@ export function IndividualDraw() {
         });
         clear();
         notify('Batch saved.');
-        nav('/researcher');
+        nav(`/researcher/grid/${catalogId}`, { replace: true });
       } catch (err) {
         const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
         notify(msg ?? 'Failed to save batch.');
@@ -154,12 +179,12 @@ export function IndividualDraw() {
   const isLast = idx === items.length - 1;
 
   return (
-    <div ref={fsRef} className={'draw-fs-host' + (isFs ? ' fullscreen' : '')} style={isFs ? { background: 'var(--paper)', padding: '1.2rem', height: '100%', overflow: 'auto' } : undefined}>
+    <div ref={fsRef} className={'draw-fs-host' + (isFs ? ' fullscreen' : '')} style={isFs ? { background: 'var(--paper)', padding: '0.9rem 1.2rem', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' } : undefined}>
       <header className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <div className="eyebrow">Stage 2 · Annotation</div>
+          <div className="eyebrow draw-fs-eyebrow">Stage 2 · Annotation</div>
           <h1 style={{ marginTop: '0.3rem' }}>Mark the core{angle != null ? ' and opening axis' : ''}</h1>
-          <p className="muted" style={{ margin: '0.3rem 0 0', fontSize: '0.8rem' }}>
+          <p className="muted draw-fs-help" style={{ margin: '0.3rem 0 0', fontSize: '0.8rem' }}>
             <span className="mono">F11</span> fullscreen · <span className="mono">1–9</span> set type · <span className="mono">W</span> core / <span className="mono">Q</span> tail&nbsp;1 / <span className="mono">E</span> tail&nbsp;2 · <span className="mono">Space</span> invert · scroll to zoom
           </p>
         </div>
@@ -176,7 +201,7 @@ export function IndividualDraw() {
         </div>
       </header>
 
-      <div style={{ margin: '1rem 0 0' }}>
+      <div className="draw-fs-progress" style={{ margin: '1rem 0 0' }}>
         <div className="progress"><span style={{ width: `${annotatedPct}%` }} /></div>
         <div className="row" style={{ justifyContent: 'space-between', marginTop: '0.35rem' }}>
           <span className="mono tabular muted" style={{ fontSize: '0.8rem' }}>{annotatedCount} / {items.length} annotated</span>
@@ -186,7 +211,7 @@ export function IndividualDraw() {
 
       <hr className="rule-double" />
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <div className="card draw-fs-typecard" style={{ marginBottom: '1.5rem' }}>
         <div className="card-head">
           <div>
             <div className="eyebrow">Type for this plate</div>
@@ -218,11 +243,20 @@ export function IndividualDraw() {
         </div>
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 600px) 280px', gap: '2rem', alignItems: 'flex-start', justifyContent: 'flex-start' }}>
+      {reminder && (
+        <div className="reminder-banner" role="status" aria-live="polite">
+          <span className="reminder-dot" />
+          <span className="reminder-text">{reminder}</span>
+        </div>
+      )}
+
+      <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 600px) 280px', gap: isFs ? '1rem' : '2rem', alignItems: 'flex-start', justifyContent: 'flex-start' }}>
         <DrawCanvas
           src={`/api/images/${encodeURIComponent(current.id)}`}
           state={draw.state}
           onPlace={(k, p) => draw.place(k, p)}
+          onMoveQuiet={(k, p) => draw.placeQuiet(k, p)}
+          onBeginMove={() => draw.pushHistory()}
           active={activeDot}
           onActiveChange={setActiveDot}
           palette={RESEARCHER_PALETTE}
@@ -231,7 +265,7 @@ export function IndividualDraw() {
         <aside className="card" style={{ position: 'sticky', top: '1rem' }}>
           <div className="eyebrow">Annotation</div>
           <h3 style={{ marginTop: '0.3rem' }}>Opening angle</h3>
-          <div className="angle-readout tabular" style={{ fontSize: '2.4rem' }}>
+          <div className="angle-readout tabular" style={{ fontSize: '2.4rem', color: reminder ? 'var(--danger)' : undefined }}>
             {angle != null ? <>{angle.toFixed(1)}<sup>°</sup></> : <span className="muted">—</span>}
           </div>
           <div className="muted" style={{ fontSize: '0.85rem' }}>

@@ -64,7 +64,7 @@ export function GridBatch() {
 
   return (
     <>
-      <header className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
+      <header className="row gb-aux" style={{ justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <div className="eyebrow">Stage 1 · Initial Classification</div>
           <h1 style={{ marginTop: '0.3rem' }}>Plate batch</h1>
@@ -78,7 +78,7 @@ export function GridBatch() {
         </div>
       </header>
 
-      <hr className="rule-double" />
+      <hr className="rule-double gb-aux" />
 
       <GridViewer
         items={items}
@@ -92,7 +92,7 @@ export function GridBatch() {
         }
       />
 
-      <div style={{ position: 'sticky', bottom: 0, marginTop: '1.5rem', padding: '1rem 0', background: 'var(--paper)', borderTop: '1px solid var(--rule-strong)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="gb-aux" style={{ position: 'sticky', bottom: 0, marginTop: '1.5rem', padding: '1rem 0', background: 'var(--paper)', borderTop: '1px solid var(--rule-strong)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span className="coordinate-mark">{allChosen ? 'All plates classified' : `${items.length - chosen} plate${items.length - chosen === 1 ? '' : 's'} remaining`}</span>
         <button className="primary" disabled={!allChosen} onClick={next}>Proceed to annotation →</button>
       </div>

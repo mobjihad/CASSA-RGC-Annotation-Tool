@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, MouseEvent } from 'react';
-import { DrawState, DotKind, openingAngleDeg } from '../hooks/useDraw';
+import { DrawState, DotKind, openingAngleDeg, Point } from '../hooks/useDraw';
+
+const DOT_HIT_RADIUS_PX = 14;
 
 export interface DotPalette { core: string; tail1: string; tail2: string; }
 
 const DEFAULT_PALETTE: DotPalette = { core: '#f4ede0', tail1: '#f4ede0', tail2: '#f4ede0' };
 
 export function DrawCanvas({
-  src, state, onPlace, readOnly = false, overlays = [],
+  src, state, onPlace, onMoveQuiet, onBeginMove, readOnly = false, overlays = [],
   active: activeProp, onActiveChange,
   palette, showInvert = false
 }: {
   src: string;
   state: DrawState;
   onPlace?: (kind: DotKind, p: { x: number; y: number }) => void;
+  onMoveQuiet?: (kind: DotKind, p: { x: number; y: number }) => void;
+  onBeginMove?: () => void;
   readOnly?: boolean;
   overlays?: { color: string; state: DrawState; label?: string }[];
   active?: DotKind;
@@ -31,7 +35,40 @@ export function DrawCanvas({
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
   const [invert, setInvert] = useState(false);
-  const dragState = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
+  const dragState = useRef<
+    | { mode: 'pan'; x: number; y: number; tx: number; ty: number; moved: boolean }
+    | { mode: 'dot'; kind: DotKind; moved: boolean }
+    | null
+  >(null);
+
+  const dotAtClient = (clientX: number, clientY: number): DotKind | null => {
+    const el = viewportRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const probe = (p: Point | null): number => {
+      if (!p) return Infinity;
+      const sx = rect.left + tx + p.x * rect.width * scale;
+      const sy = rect.top + ty + p.y * rect.height * scale;
+      return Math.hypot(clientX - sx, clientY - sy);
+    };
+    const candidates: { kind: DotKind; d: number }[] = [
+      { kind: 'core', d: probe(state.core) },
+      { kind: 'tail1', d: probe(state.tail1) },
+      { kind: 'tail2', d: probe(state.tail2) }
+    ];
+    candidates.sort((a, b) => a.d - b.d);
+    return candidates[0].d <= DOT_HIT_RADIUS_PX ? candidates[0].kind : null;
+  };
+
+  const clientToNormalized = (clientX: number, clientY: number): Point | null => {
+    const el = viewportRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const sx = (clientX - rect.left - tx) / (rect.width * scale);
+    const sy = (clientY - rect.top - ty) / (rect.height * scale);
+    if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return null;
+    return { x: sx, y: sy };
+  };
 
   // Reset invert when the underlying image changes
   useEffect(() => { setInvert(false); }, [src]);
@@ -55,11 +92,24 @@ export function DrawCanvas({
 
   const onMouseDown = (e: MouseEvent) => {
     if (readOnly || e.button !== 0) return;
-    dragState.current = { x: e.clientX, y: e.clientY, tx, ty, moved: false };
+    const hit = dotAtClient(e.clientX, e.clientY);
+    if (hit && onPlace) {
+      onBeginMove?.();
+      dragState.current = { mode: 'dot', kind: hit, moved: false };
+      setActive(hit);
+    } else {
+      dragState.current = { mode: 'pan', x: e.clientX, y: e.clientY, tx, ty, moved: false };
+    }
   };
   const onMouseMove = (e: MouseEvent) => {
     const d = dragState.current;
     if (!d) return;
+    if (d.mode === 'dot') {
+      d.moved = true;
+      const np = clientToNormalized(e.clientX, e.clientY);
+      if (np) (onMoveQuiet ?? onPlace)?.(d.kind, np);
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) {
@@ -71,12 +121,10 @@ export function DrawCanvas({
   const onMouseUp = (e: MouseEvent) => {
     const d = dragState.current;
     dragState.current = null;
-    if (readOnly || !d || d.moved || !onPlace || !viewportRef.current) return;
-    const rect = viewportRef.current.getBoundingClientRect();
-    const sx = (e.clientX - rect.left - tx) / (rect.width * scale);
-    const sy = (e.clientY - rect.top - ty) / (rect.height * scale);
-    if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return;
-    onPlace(active, { x: sx, y: sy });
+    if (readOnly || !d || d.moved || !onPlace) return;
+    if (d.mode !== 'pan') return;
+    const np = clientToNormalized(e.clientX, e.clientY);
+    if (np) onPlace(active, np);
   };
 
   useEffect(() => {
@@ -114,16 +162,16 @@ export function DrawCanvas({
     const innerForCore = isLight(coreC) ? '#111' : 'white';
     const dot = (p: { x: number; y: number } | null, color: string, name: string, isCore: boolean) => p && (
       <g key={name}>
-        <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r={isCore ? 7 : 6} fill={color} stroke="white" strokeWidth="2" />
-        {isCore && <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r="2" fill={innerForCore} />}
+        <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r={isCore ? 2.8 : 2.4} fill={color} stroke="white" strokeWidth="0.8" />
+        {isCore && <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r="0.8" fill={innerForCore} />}
       </g>
     );
     const line = (a: { x: number; y: number } | null, b: { x: number; y: number } | null, color: string, key: string) =>
       a && b && (
-        <line key={key} x1={a.x * 100 + '%'} y1={a.y * 100 + '%'} x2={b.x * 100 + '%'} y2={b.y * 100 + '%'} stroke={color} strokeWidth="2" />
+        <line key={key} x1={a.x * 100 + '%'} y1={a.y * 100 + '%'} x2={b.x * 100 + '%'} y2={b.y * 100 + '%'} stroke={color} strokeWidth="1" />
       );
     return (
-      <g key={(isStr ? colors : coreC + t1C + t2C) + (_label ?? '')} style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.4))' }}>
+      <g key={(isStr ? colors : coreC + t1C + t2C) + (_label ?? '')} opacity={0.5} style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.4))' }}>
         {line(s.core, s.tail1, t1C, 'l1')}
         {line(s.core, s.tail2, t2C, 'l2')}
         {dot(s.core, coreC, 'c', true)}

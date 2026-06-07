@@ -36,6 +36,7 @@ function Home() {
 export function App() {
   return (
     <BatchProvider>
+    <div id="fs-root">
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<Home />} />
@@ -54,6 +55,7 @@ export function App() {
       <Route path="/stats" element={<Guard roles={['Researcher', 'Supervisor', 'Admin']}><Stats /></Guard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </div>
     </BatchProvider>
   );
 }

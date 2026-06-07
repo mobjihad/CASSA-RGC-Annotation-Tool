@@ -1,0 +1,15 @@
+[Unit]
+Description=CASSA dashboard — Backend API (Apptainer)
+After=cassa-db.service
+Wants=cassa-db.service
+
+[Service]
+WorkingDirectory=%h/cassa
+# Secrets (JWT_SECRET, etc.) live here as APPTAINERENV_* vars; '-' = file is optional.
+EnvironmentFile=-%h/cassa/.env.production
+ExecStart=/usr/bin/apptainer run %h/cassa/apptainer/backend.sif
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -31,7 +31,7 @@ export function GridViewer({ items, types, onChange, fullscreenFooter }: {
   useEffect(() => { setFocusIdx((i) => Math.min(Math.max(i, 0), Math.max(items.length - 1, 0))); }, [items.length]);
 
   const goFullscreen = useCallback(() => {
-    const el = containerRef.current;
+    const el = document.getElementById('fs-root') ?? containerRef.current;
     if (!el) return;
     if (document.fullscreenElement) void document.exitFullscreen();
     else void el.requestFullscreen?.();

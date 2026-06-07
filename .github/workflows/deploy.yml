@@ -1,0 +1,39 @@
+name: Deploy to lab server
+
+# Push-to-deploy via a SELF-HOSTED runner installed on the lab server.
+# The runner polls GitHub OUTBOUND, so this works even though the server is
+# LAN-only / not reachable from the internet.
+#
+# Branch strategy (safe default): push day-to-day work to `main`; when you're
+# ready to ship to the live researchers, merge/push to `release`.
+# You can also trigger a deploy by hand from the Actions tab (workflow_dispatch).
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch: {}
+
+concurrency:
+  group: cassa-deploy
+  cancel-in-progress: false      # never interrupt a deploy that's mid-flight
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, cassa]   # label your lab-server runner "cassa"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync code into live app dir (preserve DB, secrets, built images)
+        run: |
+          rsync -a --delete \
+            --exclude 'data/' \
+            --exclude 'node_modules/' \
+            --exclude '.git/' \
+            --exclude '.env.production' \
+            --exclude 'apptainer/*.sif' \
+            ./ "$HOME/cassa/"
+
+      - name: Build + restart + health check
+        run: |
+          cd "$HOME/cassa"
+          bash deploy/deploy.sh

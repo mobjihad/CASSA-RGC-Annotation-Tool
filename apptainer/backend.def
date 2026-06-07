@@ -15,6 +15,11 @@ From: node:20-bookworm-slim
     export NODE_ENV=production
 
 %startscript
-    # Change to the correct directory before running PM2
+    # This runs when you use 'apptainer instance start'
+    cd /opt/backend
+    exec tini -- pm2-runtime ecosystem.config.js
+
+%runscript
+    # This runs when you use 'apptainer run' (used by the systemd service for supervised, foreground execution)
     cd /opt/backend
     exec tini -- pm2-runtime ecosystem.config.js

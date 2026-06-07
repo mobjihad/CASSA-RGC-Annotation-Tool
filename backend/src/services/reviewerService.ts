@@ -113,6 +113,32 @@ export async function applyReviewerDiff(
     });
   }
 
+  // After any removal, the required roster has shrunk. Sweep ResearcherPending
+  // objects in this catalog and promote any now fully covered by the smaller
+  // roster — covers the case where the removed user never annotated anything
+  // but other reviewers' work is now sufficient on its own.
+  if (removedActually.length > 0 && catalog.reviewerIds.length > 0) {
+    const required = catalog.reviewerIds.map((r) => String(r));
+    const pendingObjs = await AstronomyObject.find({
+      catalogId: catalog._id,
+      status: 'ResearcherPending'
+    });
+    for (const obj of pendingObjs) {
+      const reviewers = await Annotation.find({
+        objectDocId: obj._id,
+        authorRole: 'Researcher'
+      }).distinct('authorId');
+      const reviewerSet = new Set(reviewers.map((r) => String(r)));
+      const covered = required.every((r) => reviewerSet.has(r));
+      if (covered) {
+        obj.status = 'SupervisorPending';
+        await obj.save();
+        await recomputeAggregate(String(obj._id));
+        affectedObjects++;
+      }
+    }
+  }
+
   if (addedActually.length > 0) {
     await ReviewEvent.create({
       actorId,

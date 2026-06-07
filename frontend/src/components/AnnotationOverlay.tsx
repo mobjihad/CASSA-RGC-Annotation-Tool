@@ -4,21 +4,23 @@ export interface OverlayCoords { core: OverlayPoint | null; tail1: OverlayPoint 
 export function AnnotationOverlay({
   coords,
   color,
-  coreRadius = 6,
-  tailRadius = 5,
-  strokeWidth = 2
+  coreRadius = 2.4,
+  tailRadius = 2,
+  strokeWidth = 1,
+  opacity = 0.5
 }: {
   coords: OverlayCoords;
   color: string;
   coreRadius?: number;
   tailRadius?: number;
   strokeWidth?: number;
+  opacity?: number;
 }) {
   const dot = (p: OverlayPoint | null, isCore: boolean, key: string) =>
     p && (
       <g key={key}>
         <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r={isCore ? coreRadius : tailRadius} fill={color} stroke="white" strokeWidth={strokeWidth} />
-        {isCore && <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r="2" fill="white" />}
+        {isCore && <circle cx={p.x * 100 + '%'} cy={p.y * 100 + '%'} r="0.8" fill="white" />}
       </g>
     );
   const line = (a: OverlayPoint | null, b: OverlayPoint | null, key: string) =>
@@ -26,7 +28,7 @@ export function AnnotationOverlay({
       <line key={key} x1={a.x * 100 + '%'} y1={a.y * 100 + '%'} x2={b.x * 100 + '%'} y2={b.y * 100 + '%'} stroke={color} strokeWidth={strokeWidth} />
     );
   return (
-    <g style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.45))' }}>
+    <g opacity={opacity} style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.45))' }}>
       {line(coords.core, coords.tail1, 'l1')}
       {line(coords.core, coords.tail2, 'l2')}
       {dot(coords.core, true, 'c')}

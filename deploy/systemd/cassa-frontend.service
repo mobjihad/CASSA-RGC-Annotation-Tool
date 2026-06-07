@@ -1,0 +1,13 @@
+[Unit]
+Description=CASSA dashboard — Frontend / nginx (Apptainer)
+After=cassa-backend.service
+Wants=cassa-backend.service
+
+[Service]
+WorkingDirectory=%h/cassa
+ExecStart=/usr/bin/apptainer run --writable-tmpfs %h/cassa/apptainer/frontend.sif
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
